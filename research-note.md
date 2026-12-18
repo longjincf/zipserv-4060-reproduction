@@ -1,18 +1,20 @@
-# Why does ZipServ lose its lead above 64 columns?
+# Recovering ZipServ performance at 65, 72 and 96 columns
 
-**Result.** On one RTX 4060 Laptop GPU, the fused kernel beat the DEFAULT_MATH cuBLAS baseline at 64 and 80 columns in all five blocks. It lost at the other eleven sampled widths. Two changes coincide at 65 columns: cuBLAS selects a faster implementation and the fused launch can accommodate fewer resident blocks.
+**Result.** On one RTX 4060 Laptop GPU, I raised the theoretical residency limit from two to three blocks per SM for two ZipServ BF16 kernels. The optimized versions beat the original GPU kernels and the same-process DEFAULT_MATH cuBLAS baseline in all five randomized blocks at each measured width.
 
-| Output width | 64 | 65 | 72 | 80 | 81 | 96 | 128 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| cuBLAS, µs | 269.8 | 221.1 | 224.2 | 227.0 | 227.9 | 230.3 | 232.5 |
-| Fused, µs | 167.2 | 255.9 | 257.7 | 178.9 | 276.8 | 274.4 | 320.1 |
-| Median paired ratio | 1.613 | 0.864 | 0.870 | 1.269 | 0.823 | 0.839 | 0.726 |
-| Max fused blocks/SM | 3 | 2 | 2 | 3 | 2 | 2 | 2 |
+| Output columns | 65 | 72 | 96 |
+|---|---:|---:|---:|
+| Original GPU kernel, host compatibility patch (µs) | 255.9 | 257.5 | 274.3 |
+| Matched baseline with guarded prefetch (µs) | 257.2 | 258.7 | 277.4 |
+| Optimized (µs) | 191.0 | 191.1 | 192.7 |
+| cuBLAS (µs) | 221.2 | 224.2 | 230.1 |
+| Matched baseline / optimized | 1.347× | 1.354× | 1.440× |
+| cuBLAS / optimized | 1.157× | 1.173× | 1.194× |
 
-**Dispatch.** Separate CUPTI runs captured 84,000 activities across 13 widths with zero reported drops. At 64 columns, cuBLAS launches a 256×128 GEMM followed by a split-K reduction. At 65 it selects a single 64×128 GEMM. Removing the 8.7 µs reduction accounts for only part of the roughly 49 µs difference. The fused SplitK argument was fixed at one.
+**Changes.** Safe80 uses fixed asynchronous copies with zero fill at the boundary. Register allocation fell from 199 to 158 per thread. Fast96 stages B in three half-tiles instead of four, reducing total dynamic shared memory from 36,288 to 30,144 bytes per block. Register use rose from 148 to 168 without reported spills.
 
-**Resource test.** With 64 blocks on 24 SMs, reducing the residency ceiling from three to two leaves at least 16 blocks waiting. In five randomized control processes, increasing only the Fast64 dynamic shared-memory reservation from 32,768 to 33,280 bytes reduced that ceiling and raised paired latency by **45.8%**. At 72 and 80 columns, shared memory is identical, but the boundary and aligned kernels use 199 and 159 registers per thread respectively. Only the latter allows three resident blocks. At 96 columns, shared memory alone prevents three. Hardware-counter access was denied, so these are driver limits. Achieved occupancy and cache effects remain unresolved.
+**Mechanism test.** Reserving 44,480 bytes per block with the identical optimized GPU binary restored the two-block ceiling and increased paired latency by 42–57%. This supports a resource constraint explanation. The reservation may also affect cache allocation. Driver occupancy queries give ceilings. Hardware counters for achieved occupancy were unavailable.
 
-**Numerics.** All 65 timed processes checked host and device inputs, exact standalone decompression and final outputs. Across three paths, zero of 74,956,800 comparisons exceeded the predefined screen of 2e−5 + 0.01|FP64 reference|. Fused and baseline outputs differed at 64 columns despite passing the screen.
+**Numerics.** Each of 65 timed processes verified host and device inputs, standalone decompression and full final outputs. Across 63,160,320 comparisons against FP64, none exceeded 2e−5 + 0.01|reference|. Fused outputs matched the cuBLAS TC-labelled results bitwise throughout this series. Additional correctness-only checks covered all other widths from 65 through 79.
 
-**Scope.** [HPMLL 1537838](https://github.com/HPMLL/ZipServ_ASPLOS26/tree/15378387cb09634527ab0b20b7abfc9ffd5b62c5), host BF16 compatibility patch, CUDA 12.0, synthetic BF16, M = K = 4096. Five randomized blocks, 100 warmups and 2000 timed calls per path. Compression and post-run validation were outside the events. The next test is to reduce resource use in Safe80 and Fast96 while checking for spills. No serving speedup is implied.
+**Scope.** [HPMLL 1537838](https://github.com/HPMLL/ZipServ_ASPLOS26/tree/15378387cb09634527ab0b20b7abfc9ffd5b62c5), CUDA 12.0, synthetic BF16, M = K = 4096, SplitK = 1. The unmodified repository did not compile locally. I used a host BF16 compatibility patch. Each path had 100 warmups and 2000 timed calls. Times are medians. Ratios were paired before aggregation. Compression and post-run checks were excluded. The next test is whether the gain persists across different exponent distributions and layer shapes. No serving workload was measured.

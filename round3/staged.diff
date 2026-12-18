@@ -1,0 +1,653 @@
+diff -ruN compat/csrc/L_API.cu staged/csrc/L_API.cu
+--- compat/csrc/L_API.cu	2026-12-18 17:44:27.198451830 +0800
++++ staged/csrc/L_API.cu	2026-12-18 17:45:31.063246032 +0800
+@@ -13,6 +13,7 @@
+ #include "./MatMulUtilities.cuh"
+ #include "./Reduction_Kernel.cuh"
+ #include "./L_Kernel.cuh"
++#include "R3.cuh"
+ #include <fstream>
+ #include <iostream>
+ #include <string>
+@@ -142,6 +143,28 @@
+     // === Key modification: Select different Config types based on N_Global ===
+     cudaError_t error;
+     
++
++    if (M_Global==4096 && K_Global==4096 && Split_K==1 && N_Global > 64 && N_Global < 80) {
++        using C = TilingConfigBF16TripleBitmap<4,1,5>;
++        const int bytes = max(2*max_high_freq_count + 4*max_full_count + 20480 + 3072, 21760);
++        auto status = cudaFuncSetAttribute(R3Safe80<C>, cudaFuncAttributeMaxDynamicSharedMemorySize,bytes);
++        if(status!=cudaSuccess)return status;
++        R3Safe80<C><<<dim3(1,64),128,bytes,stream>>>(
++            SignMantissa,CompressedFull,Bitmap1,Bitmap2,Bitmap3,TileOffsets_Median,TileOffsets_Global,
++            max_high_freq_count,max_full_count,start_exp,B,OutputPTR,M_Global,N_Global,K_Global,Split_K);
++        return cudaGetLastError();
++    }
++
++    if (M_Global==4096 && K_Global==4096 && Split_K==1 && N_Global == 96) {
++        using C = TilingConfigBF16TripleBitmap<4,1,6>;
++        const int bytes = max(2*max_high_freq_count + 4*max_full_count + 18432 + 3072, 26112);
++        auto status = cudaFuncSetAttribute(R3Fast96<C>, cudaFuncAttributeMaxDynamicSharedMemorySize,bytes);
++        if(status!=cudaSuccess)return status;
++        R3Fast96<C><<<dim3(1,64),128,bytes,stream>>>(
++            SignMantissa,CompressedFull,Bitmap1,Bitmap2,Bitmap3,TileOffsets_Median,TileOffsets_Global,
++            max_high_freq_count,max_full_count,start_exp,B,OutputPTR,M_Global,N_Global,K_Global,Split_K);
++        return cudaGetLastError();
++    }
+     if (N_Global <= 8) {
+         // === Special case: Use 4-parameter configuration ===
+         error = LaunchKernelWithConfig_4Param(stream, SignMantissa, CompressedFull,
+diff -ruN compat/csrc/R3.cuh staged/csrc/R3.cuh
+--- compat/csrc/R3.cuh	1970-01-01 08:00:00.000000000 +0800
++++ staged/csrc/R3.cuh	2026-12-18 17:45:31.063075726 +0800
+@@ -0,0 +1,559 @@
++#include "helpers.cuh"
++template<typename TilingConfig>
++__global__ void __launch_bounds__(128,3) R3Safe80(
++    const uint8_t* SignMantissa,
++    const __nv_bfloat16* CompressedFull,
++    const uint64_t* Bitmap1,
++    const uint64_t* Bitmap2,
++    const uint64_t* Bitmap3,
++    const int* TileOffsets_Median,
++    const int* TileOffsets_Global,
++    const int max_high_freq_count,
++    const int max_full_count,
++    const uint8_t start_exp,
++    const __nv_bfloat16* B,
++    __nv_bfloat16* Output,
++    const int M_Global,
++    const int N_Global,
++    const int K_Global,
++    int Split_K)
++{
++    const int BatchID = blockIdx.y / (M_Global / TilingConfig::TILE_M);
++    const int IsLastBatch = (BatchID == (Split_K - 1));
++    const int x = blockIdx.x;
++    const int y = blockIdx.y % (M_Global / TilingConfig::TILE_M);
++    
++    const int NumKBlock = K_Global / TILE_K;
++    const int AverageNumKBlock = (NumKBlock - 1) / Split_K + 1;
++    const int RoundedKBlock = AverageNumKBlock * Split_K;
++    const int PaddingKBlock = RoundedKBlock - NumKBlock;
++    int NumIter = 0;
++    if (IsLastBatch)
++        NumIter = AverageNumKBlock - PaddingKBlock;
++    else
++        NumIter = AverageNumKBlock;
++    
++    const int BlockOffset = K_Global / TILE_K * y + BatchID * AverageNumKBlock;
++    
++    // Calculate shared memory size - add double buffering support
++    extern __shared__ __align__(128) __nv_bfloat16 smem1[];
++    
++    // B matrix double buffering
++    __nv_bfloat16* smem_B = smem1;
++    // A matrix related data double buffering
++    const int bitmap_size = TilingConfig::TILE_BITMAP_M_V3 * TilingConfig::TILE_BITMAP_K_V3;
++    
++    // Bitmap double buffering
++    uint64_t* smem_Bitmap1 = reinterpret_cast<uint64_t*>(smem_B + (TILE_K * TilingConfig::TILE_N * 2));
++    uint64_t* smem_Bitmap2 = smem_Bitmap1 + bitmap_size * 2; // Double buffering
++    uint64_t* smem_Bitmap3 = smem_Bitmap2 + bitmap_size * 2; // Double buffering
++    
++    // Compressed data double buffering
++    __nv_bfloat16* smem_FullValues = reinterpret_cast<__nv_bfloat16*>(smem_Bitmap3 + bitmap_size * 2);
++    uint8_t* smem_SignMantissa = reinterpret_cast<uint8_t*>(smem_FullValues + max_full_count * 2); // Double buffering
++    
++    const unsigned int warpId = threadIdx.x / WARP_SIZE;
++    const int Tile_Start_M = y * TilingConfig::TILE_M;
++    const int Tile_Start_Bitmap = y * TilingConfig::TILE_BITMAP_M_V3;
++    const int Tile_Start_N = x * TilingConfig::TILE_N;
++    
++    int Warp_i = warpId / TilingConfig::BLOCK_COL_WARPS;
++    int Warp_j = warpId % TilingConfig::BLOCK_COL_WARPS;
++    int warp_start_row = WARP_ROW_TENSORS_BITMAP_V3 * MMA_M * Warp_i;
++    int warp_start_col = TilingConfig::WARP_COL_TENSORS * MMA_N * Warp_j;
++    
++    // Register allocation
++    uint32_t __restrict__ a[WARP_ROW_TENSORS_BITMAP_V3 * 2][4]; // double buffering
++    uint32_t __restrict__ b[TilingConfig::WARP_COL_TENSORS * 2][4]; // double buffering
++    
++    const int WarpOffset = BlockOffset * 4 + Warp_i;
++    int global_tile_idx = BlockOffset;
++    
++    const int* high_freq_start_ptr = TileOffsets_Global + global_tile_idx * 2;
++    const int* full_start_ptr = TileOffsets_Global + global_tile_idx * 2 + 1;
++    
++    int high_freq_start = high_freq_start_ptr[0];
++    int full_start = full_start_ptr[0];
++    int high_freq_count = high_freq_start_ptr[2] - high_freq_start;
++    int full_count = full_start_ptr[2] - full_start;
++    
++    const __nv_bfloat16* BTileGlobalPTR = B + Tile_Start_N * K_Global +
++        BatchID * AverageNumKBlock * TILE_K;
++    
++    const uint64_t* Bitmap1TileGlobalPTR = Bitmap1 + Tile_Start_Bitmap * K_Global +
++        BatchID * AverageNumKBlock * TilingConfig::TILE_BITMAP_K_V3;
++    const uint64_t* Bitmap2TileGlobalPTR = Bitmap2 + Tile_Start_Bitmap * K_Global +
++        BatchID * AverageNumKBlock * TilingConfig::TILE_BITMAP_K_V3;
++    const uint64_t* Bitmap3TileGlobalPTR = Bitmap3 + Tile_Start_Bitmap * K_Global +
++        BatchID * AverageNumKBlock * TilingConfig::TILE_BITMAP_K_V3;
++    
++    // Initial load into the first double buffer
++    CopyTripleBitmapToShared<TilingConfig::TILE_BITMAP_M_V3, TilingConfig>(
++        smem_Bitmap1, smem_Bitmap2, smem_Bitmap3,
++        Bitmap1TileGlobalPTR, Bitmap2TileGlobalPTR, Bitmap3TileGlobalPTR);
++    cp_async_group_commit();
++    
++    CopyCompressedDataToShared<TilingConfig>(
++        smem_SignMantissa, smem_FullValues,
++        SignMantissa + high_freq_start, CompressedFull + full_start,
++        high_freq_count, full_count);
++    cp_async_group_commit();
++    
++    // R3Copy80(
++    //     smem_B, BTileGlobalPTR, K_Global, N_Global);
++    
++    R3Copy80(
++        smem_B, BTileGlobalPTR, K_Global, N_Global);
++    cp_async_group_commit();
++    
++    // Initialize accumulators
++    float c[WARP_ROW_TENSORS_BITMAP_V3 * TilingConfig::WARP_COL_TENSORS][REG_PER_C_TENSOR_16_16];
++    for (int i = 0; i < WARP_ROW_TENSORS_BITMAP_V3 * TilingConfig::WARP_COL_TENSORS; i++)
++        for (int j = 0; j < REG_PER_C_TENSOR_16_16; j++)
++            c[i][j] = 0.0f;
++    
++    cp_async_wait_group<1>();
++    
++    const int* median_offset_high_warp_ptr = TileOffsets_Median + WarpOffset * 2;
++    const int* median_offset_full_warp_ptr = TileOffsets_Median + WarpOffset * 2 + 1;
++    
++    int next_high_freq_start = high_freq_start_ptr[2];
++    int next_full_start = full_start_ptr[2];
++    int next_high_freq_count = high_freq_start_ptr[4] - next_high_freq_start;
++    int next_full_count = full_start_ptr[4] - next_full_start;
++    
++    cp_async_wait_group<0>();
++    __syncthreads();
++    
++    // ====== Preload tile 0 ======
++    // Fetch current tile offset
++    int current_high_freq_start = median_offset_high_warp_ptr[0];
++    int current_full_start = median_offset_full_warp_ptr[0];
++    
++    // Current warp read pointer
++    uint64_t* smem_Bitmap1_Warp = smem_Bitmap1 + Warp_i * 16;
++    uint64_t* smem_Bitmap2_Warp = smem_Bitmap2 + Warp_i * 16;
++    uint64_t* smem_Bitmap3_Warp = smem_Bitmap3 + Warp_i * 16;
++    
++    // Preload K=0 data into the first buffer
++    LoadNextSlice<TilingConfig>(
++        a, b, smem_SignMantissa, smem_FullValues,
++        smem_Bitmap1_Warp, smem_Bitmap2_Warp, smem_Bitmap3_Warp,
++        start_exp, current_high_freq_start, current_full_start,
++        smem_B, warp_start_row, warp_start_col, 0);
++    
++    #pragma unroll(1)
++    for (int tile_id_k = 0; tile_id_k < NumIter; tile_id_k++) {
++        high_freq_start = next_high_freq_start;
++        full_start = next_full_start;
++        high_freq_count = next_high_freq_count;
++        full_count = next_full_count;
++        
++        next_high_freq_start = high_freq_start_ptr[min(tile_id_k+2,NumIter)*2];
++        next_full_start = full_start_ptr[min(tile_id_k+2,NumIter)*2];
++        next_high_freq_count = high_freq_start_ptr[min(tile_id_k+3,NumIter)*2] - next_high_freq_start;
++        next_full_count = full_start_ptr[min(tile_id_k+3,NumIter)*2] - next_full_start;
++        
++        BTileGlobalPTR = BTileGlobalPTR + TILE_K;
++        Bitmap1TileGlobalPTR = Bitmap1TileGlobalPTR + TilingConfig::TILE_BITMAP_K_V3;
++        Bitmap2TileGlobalPTR = Bitmap2TileGlobalPTR + TilingConfig::TILE_BITMAP_K_V3;
++        Bitmap3TileGlobalPTR = Bitmap3TileGlobalPTR + TilingConfig::TILE_BITMAP_K_V3;
++        
++        // Compute double-buffer pointers
++        __nv_bfloat16* __restrict__ smem_write_B_PTR = smem_B + ((tile_id_k + 1) % 2) * (TILE_K * TilingConfig::TILE_N);
++        __nv_bfloat16* __restrict__ smem_read_B_PTR = smem_B + ((tile_id_k) % 2) * (TILE_K * TilingConfig::TILE_N);
++        
++        // Double-buffer pointers for A matrix data
++        uint64_t* smem_write_Bitmap1 = smem_Bitmap1 + ((tile_id_k + 1) % 2) * bitmap_size;
++        uint64_t* smem_write_Bitmap2 = smem_Bitmap2 + ((tile_id_k + 1) % 2) * bitmap_size;
++        uint64_t* smem_write_Bitmap3 = smem_Bitmap3 + ((tile_id_k + 1) % 2) * bitmap_size;
++        
++        uint64_t* smem_read_Bitmap1 = smem_Bitmap1 + ((tile_id_k) % 2) * bitmap_size;
++        uint64_t* smem_read_Bitmap2 = smem_Bitmap2 + ((tile_id_k) % 2) * bitmap_size;
++        uint64_t* smem_read_Bitmap3 = smem_Bitmap3 + ((tile_id_k) % 2) * bitmap_size;
++        
++        __nv_bfloat16* smem_write_FullValues = smem_FullValues + ((tile_id_k + 1) % 2) * max_full_count;
++        __nv_bfloat16* smem_read_FullValues = smem_FullValues + ((tile_id_k) % 2) * max_full_count;
++        
++        uint8_t* smem_write_SignMantissa = smem_SignMantissa + ((tile_id_k + 1) % 2) * max_high_freq_count;
++        uint8_t* smem_read_SignMantissa = smem_SignMantissa + ((tile_id_k) % 2) * max_high_freq_count;
++        
++        // Current warp read pointer
++        uint64_t* smem_read_Bitmap1_Warp = smem_read_Bitmap1 + Warp_i * 16;
++        uint64_t* smem_read_Bitmap2_Warp = smem_read_Bitmap2 + Warp_i * 16;
++        uint64_t* smem_read_Bitmap3_Warp = smem_read_Bitmap3 + Warp_i * 16;
++        
++        bool GlobalCopy = (tile_id_k + 1) < NumIter;
++        
++        // ====== Launch async load for the next tile =======
++        // Load the next tile data into the write buffer
++        CopyTripleBitmapToShared<TilingConfig::TILE_BITMAP_M_V3, TilingConfig>(
++            smem_write_Bitmap1, smem_write_Bitmap2, smem_write_Bitmap3,
++            Bitmap1TileGlobalPTR, Bitmap2TileGlobalPTR, Bitmap3TileGlobalPTR, GlobalCopy);
++        cp_async_group_commit();
++        
++        CopyCompressedDataToShared<TilingConfig>(
++            smem_write_SignMantissa, smem_write_FullValues,
++            SignMantissa + high_freq_start, CompressedFull + full_start,
++            high_freq_count, full_count, GlobalCopy);
++        cp_async_group_commit();
++        
++        // R3Copy80(
++        //     smem_write_B_PTR, BTileGlobalPTR, K_Global, N_Global, GlobalCopy);
++        R3Copy80(
++            smem_write_B_PTR, BTileGlobalPTR, K_Global, N_Global, GlobalCopy);
++        cp_async_group_commit();
++        
++        // ====== Key fix: improved interleaving =======
++        
++        // // 1. Load tile 1
++        // current_high_freq_start = median_offset_high_warp_ptr[tile_id_k * 8];
++        // current_full_start = median_offset_full_warp_ptr[tile_id_k * 8];
++        
++        LoadNextSlice<TilingConfig>(
++            a, b, smem_read_SignMantissa, smem_read_FullValues,
++            smem_read_Bitmap1_Warp, smem_read_Bitmap2_Warp, smem_read_Bitmap3_Warp, 
++            start_exp, current_high_freq_start, current_full_start,
++            smem_read_B_PTR, warp_start_row, warp_start_col, 1);
++            
++        // 2. Compute tile 0
++        SingleMMASlice<TilingConfig>(c, a, b, 0);
++        
++        
++        LoadNextSlice<TilingConfig>(
++            a, b, smem_read_SignMantissa, smem_read_FullValues,
++            smem_read_Bitmap1_Warp, smem_read_Bitmap2_Warp, smem_read_Bitmap3_Warp, 
++            start_exp, current_high_freq_start, current_full_start,
++            smem_read_B_PTR, warp_start_row, warp_start_col, 2);
++        
++        // 4. Compute tile 1
++        SingleMMASlice<TilingConfig>(c, a, b, 1);
++        
++        
++        LoadNextSlice<TilingConfig>(
++            a, b, smem_read_SignMantissa, smem_read_FullValues,
++            smem_read_Bitmap1_Warp, smem_read_Bitmap2_Warp, smem_read_Bitmap3_Warp, 
++            start_exp, current_high_freq_start, current_full_start,
++            smem_read_B_PTR, warp_start_row, warp_start_col, 3);
++        
++        // 6. Compute tile 2
++        SingleMMASlice<TilingConfig>(c, a, b, 2);
++        
++        // 7. Wait for the next tile load to complete
++        cp_async_wait_group<0>();
++        __syncthreads();
++        
++        // 8. Compute tile 3
++        SingleMMASlice<TilingConfig>(c, a, b, 3);
++        
++        // 9. If another tile exists, load its tile 0 data
++        if (GlobalCopy) {
++            current_high_freq_start = median_offset_high_warp_ptr[(tile_id_k+1) * 8];
++            current_full_start = median_offset_full_warp_ptr[(tile_id_k+1) * 8];
++            
++            uint64_t* smem_write_Bitmap1_Warp = smem_write_Bitmap1 + Warp_i * 16;
++            uint64_t* smem_write_Bitmap2_Warp = smem_write_Bitmap2 + Warp_i * 16;
++            uint64_t* smem_write_Bitmap3_Warp = smem_write_Bitmap3 + Warp_i * 16;
++            
++            LoadNextSlice<TilingConfig>(
++                a, b, smem_write_SignMantissa, smem_write_FullValues,
++                smem_write_Bitmap1_Warp, smem_write_Bitmap2_Warp, smem_write_Bitmap3_Warp, 
++                start_exp, current_high_freq_start, current_full_start,
++                smem_write_B_PTR, warp_start_row, warp_start_col, 0);
++        }
++    }
++    
++    // Store results using the existing code
++    float(*smem_CFrag)[TilingConfig::TILE_M + PADDING_SHARED_MEM_FOR_C] =
++        reinterpret_cast<float(*)[TilingConfig::TILE_M + PADDING_SHARED_MEM_FOR_C]>(smem1);
++    StoreToSharedMemoryFromRegisterBitmapV3<TilingConfig>(smem_CFrag, c);
++    __syncthreads();
++    
++    __nv_bfloat16* OutputPTR = Output + BatchID * (M_Global * N_Global) + Tile_Start_M + Tile_Start_N * M_Global;
++    
++    #pragma unroll
++    for (int i = warpId; i < N_Global; i += TilingConfig::BLOCK_WARPS)
++        #pragma unroll
++        for (int j = threadIdx.x % WARP_SIZE; j < TilingConfig::TILE_M; j += WARP_SIZE)
++            OutputPTR[j + i * M_Global] = __float2bfloat16_rn((*(smem_CFrag + i))[j]);
++}
++template<typename TilingConfig>
++__global__ void __launch_bounds__(128,3) R3Fast96(
++    const uint8_t* SignMantissa,
++    const __nv_bfloat16* CompressedFull,
++    const uint64_t* Bitmap1,
++    const uint64_t* Bitmap2,
++    const uint64_t* Bitmap3,
++    const int* TileOffsets_Median,
++    const int* TileOffsets_Global,
++    const int max_high_freq_count,
++    const int max_full_count,
++    const uint8_t start_exp,
++    const __nv_bfloat16* B,
++    __nv_bfloat16* Output,
++    const int M_Global,
++    const int N_Global,
++    const int K_Global,
++    int Split_K)
++{
++    const int BatchID = blockIdx.y / (M_Global / TilingConfig::TILE_M);
++    const int IsLastBatch = (BatchID == (Split_K - 1));
++    const int x = blockIdx.x;
++    const int y = blockIdx.y % (M_Global / TilingConfig::TILE_M);
++    
++    const int NumKBlock = K_Global / TILE_K;
++    const int AverageNumKBlock = (NumKBlock - 1) / Split_K + 1;
++    const int RoundedKBlock = AverageNumKBlock * Split_K;
++    const int PaddingKBlock = RoundedKBlock - NumKBlock;
++    int NumIter = 0;
++    if (IsLastBatch)
++        NumIter = AverageNumKBlock - PaddingKBlock;
++    else
++        NumIter = AverageNumKBlock;
++    
++    const int BlockOffset = K_Global / TILE_K * y + BatchID * AverageNumKBlock;
++    
++    // Calculate shared memory size - add double buffering support
++    extern __shared__ __align__(128) __nv_bfloat16 smem1[];
++    
++    // B matrix double buffering
++    __nv_bfloat16* smem_B = smem1;
++    // A matrix related data double buffering
++    const int bitmap_size = TilingConfig::TILE_BITMAP_M_V3 * TilingConfig::TILE_BITMAP_K_V3;
++    
++    // Bitmap double buffering
++    uint64_t* smem_Bitmap1 = reinterpret_cast<uint64_t*>(smem_B + 3*96*32);
++    uint64_t* smem_Bitmap2 = smem_Bitmap1 + bitmap_size * 2; // Double buffering
++    uint64_t* smem_Bitmap3 = smem_Bitmap2 + bitmap_size * 2; // Double buffering
++    
++    // Compressed data double buffering
++    __nv_bfloat16* smem_FullValues = reinterpret_cast<__nv_bfloat16*>(smem_Bitmap3 + bitmap_size * 2);
++    uint8_t* smem_SignMantissa = reinterpret_cast<uint8_t*>(smem_FullValues + max_full_count * 2); // Double buffering
++    
++    const unsigned int warpId = threadIdx.x / WARP_SIZE;
++    const int Tile_Start_M = y * TilingConfig::TILE_M;
++    const int Tile_Start_Bitmap = y * TilingConfig::TILE_BITMAP_M_V3;
++    const int Tile_Start_N = x * TilingConfig::TILE_N;
++    
++    int Warp_i = warpId / TilingConfig::BLOCK_COL_WARPS;
++    int Warp_j = warpId % TilingConfig::BLOCK_COL_WARPS;
++    int warp_start_row = WARP_ROW_TENSORS_BITMAP_V3 * MMA_M * Warp_i;
++    int warp_start_col = TilingConfig::WARP_COL_TENSORS * MMA_N * Warp_j;
++    
++    // Register allocation
++    uint32_t __restrict__ a[WARP_ROW_TENSORS_BITMAP_V3 * 2][4]; // double buffering
++    uint32_t __restrict__ b[TilingConfig::WARP_COL_TENSORS * 2][4]; // double buffering
++    
++    const int WarpOffset = BlockOffset * 4 + Warp_i;
++    int global_tile_idx = BlockOffset;
++    
++    const int* high_freq_start_ptr = TileOffsets_Global + global_tile_idx * 2;
++    const int* full_start_ptr = TileOffsets_Global + global_tile_idx * 2 + 1;
++    
++    int high_freq_start = high_freq_start_ptr[0];
++    int full_start = full_start_ptr[0];
++    int high_freq_count = high_freq_start_ptr[2] - high_freq_start;
++    int full_count = full_start_ptr[2] - full_start;
++    
++    const __nv_bfloat16* BTileGlobalPTR = B + Tile_Start_N * K_Global +
++        BatchID * AverageNumKBlock * TILE_K;
++    
++    const uint64_t* Bitmap1TileGlobalPTR = Bitmap1 + Tile_Start_Bitmap * K_Global +
++        BatchID * AverageNumKBlock * TilingConfig::TILE_BITMAP_K_V3;
++    const uint64_t* Bitmap2TileGlobalPTR = Bitmap2 + Tile_Start_Bitmap * K_Global +
++        BatchID * AverageNumKBlock * TilingConfig::TILE_BITMAP_K_V3;
++    const uint64_t* Bitmap3TileGlobalPTR = Bitmap3 + Tile_Start_Bitmap * K_Global +
++        BatchID * AverageNumKBlock * TilingConfig::TILE_BITMAP_K_V3;
++    
++    // Initial load into the first double buffer
++    CopyTripleBitmapToShared<TilingConfig::TILE_BITMAP_M_V3, TilingConfig>(
++        smem_Bitmap1, smem_Bitmap2, smem_Bitmap3,
++        Bitmap1TileGlobalPTR, Bitmap2TileGlobalPTR, Bitmap3TileGlobalPTR);
++    cp_async_group_commit();
++    
++    CopyCompressedDataToShared<TilingConfig>(
++        smem_SignMantissa, smem_FullValues,
++        SignMantissa + high_freq_start, CompressedFull + full_start,
++        high_freq_count, full_count);
++    cp_async_group_commit();
++    
++    // CopyTileFromGlobalToShared_X_64_BF16<TilingConfig::TILE_N2, TilingConfig>(
++    //     smem_B, BTileGlobalPTR, K_Global, N_Global);
++    
++    R3Half(smem_B,BTileGlobalPTR,K_Global);
++    R3Half(smem_B+96*32,BTileGlobalPTR+32,K_Global);
++    cp_async_group_commit();
++    
++    // Initialize accumulators
++    float c[WARP_ROW_TENSORS_BITMAP_V3 * TilingConfig::WARP_COL_TENSORS][REG_PER_C_TENSOR_16_16];
++    for (int i = 0; i < WARP_ROW_TENSORS_BITMAP_V3 * TilingConfig::WARP_COL_TENSORS; i++)
++        for (int j = 0; j < REG_PER_C_TENSOR_16_16; j++)
++            c[i][j] = 0.0f;
++    
++    cp_async_wait_group<1>();
++    
++    const int* median_offset_high_warp_ptr = TileOffsets_Median + WarpOffset * 2;
++    const int* median_offset_full_warp_ptr = TileOffsets_Median + WarpOffset * 2 + 1;
++    
++    int next_high_freq_start = high_freq_start_ptr[2];
++    int next_full_start = full_start_ptr[2];
++    int next_high_freq_count = high_freq_start_ptr[4] - next_high_freq_start;
++    int next_full_count = full_start_ptr[4] - next_full_start;
++    
++    cp_async_wait_group<0>();
++    __syncthreads();
++    
++    // ====== Preload tile 0 ======
++    // Fetch current tile offset
++    int current_high_freq_start = median_offset_high_warp_ptr[0];
++    int current_full_start = median_offset_full_warp_ptr[0];
++    
++    // Current warp read pointer
++    uint64_t* smem_Bitmap1_Warp = smem_Bitmap1 + Warp_i * 16;
++    uint64_t* smem_Bitmap2_Warp = smem_Bitmap2 + Warp_i * 16;
++    uint64_t* smem_Bitmap3_Warp = smem_Bitmap3 + Warp_i * 16;
++    
++    // Preload K=0 data into the first buffer
++    R3Slice<TilingConfig>(
++        a, b, smem_SignMantissa, smem_FullValues,
++        smem_Bitmap1_Warp, smem_Bitmap2_Warp, smem_Bitmap3_Warp,
++        start_exp, current_high_freq_start, current_full_start,
++        smem_B, warp_start_row, warp_start_col, 0);
++    
++    #pragma unroll(1)
++    for (int tile_id_k = 0; tile_id_k < NumIter; tile_id_k++) {
++        high_freq_start = next_high_freq_start;
++        full_start = next_full_start;
++        high_freq_count = next_high_freq_count;
++        full_count = next_full_count;
++        
++        next_high_freq_start = high_freq_start_ptr[min(tile_id_k+2,NumIter)*2];
++        next_full_start = full_start_ptr[min(tile_id_k+2,NumIter)*2];
++        next_high_freq_count = high_freq_start_ptr[min(tile_id_k+3,NumIter)*2] - next_high_freq_start;
++        next_full_count = full_start_ptr[min(tile_id_k+3,NumIter)*2] - next_full_start;
++        
++        BTileGlobalPTR = BTileGlobalPTR + TILE_K;
++        Bitmap1TileGlobalPTR = Bitmap1TileGlobalPTR + TilingConfig::TILE_BITMAP_K_V3;
++        Bitmap2TileGlobalPTR = Bitmap2TileGlobalPTR + TilingConfig::TILE_BITMAP_K_V3;
++        Bitmap3TileGlobalPTR = Bitmap3TileGlobalPTR + TilingConfig::TILE_BITMAP_K_V3;
++        
++        // Compute double-buffer pointers
++        __nv_bfloat16* __restrict__ smem_write_B_PTR = smem_B + (1+((tile_id_k+1)&1))*96*32;
++        __nv_bfloat16* __restrict__ smem_read_B_PTR = smem_B + (1+(tile_id_k&1))*96*32;
++        
++        // Double-buffer pointers for A matrix data
++        uint64_t* smem_write_Bitmap1 = smem_Bitmap1 + ((tile_id_k + 1) % 2) * bitmap_size;
++        uint64_t* smem_write_Bitmap2 = smem_Bitmap2 + ((tile_id_k + 1) % 2) * bitmap_size;
++        uint64_t* smem_write_Bitmap3 = smem_Bitmap3 + ((tile_id_k + 1) % 2) * bitmap_size;
++        
++        uint64_t* smem_read_Bitmap1 = smem_Bitmap1 + ((tile_id_k) % 2) * bitmap_size;
++        uint64_t* smem_read_Bitmap2 = smem_Bitmap2 + ((tile_id_k) % 2) * bitmap_size;
++        uint64_t* smem_read_Bitmap3 = smem_Bitmap3 + ((tile_id_k) % 2) * bitmap_size;
++        
++        __nv_bfloat16* smem_write_FullValues = smem_FullValues + ((tile_id_k + 1) % 2) * max_full_count;
++        __nv_bfloat16* smem_read_FullValues = smem_FullValues + ((tile_id_k) % 2) * max_full_count;
++        
++        uint8_t* smem_write_SignMantissa = smem_SignMantissa + ((tile_id_k + 1) % 2) * max_high_freq_count;
++        uint8_t* smem_read_SignMantissa = smem_SignMantissa + ((tile_id_k) % 2) * max_high_freq_count;
++        
++        // Current warp read pointer
++        uint64_t* smem_read_Bitmap1_Warp = smem_read_Bitmap1 + Warp_i * 16;
++        uint64_t* smem_read_Bitmap2_Warp = smem_read_Bitmap2 + Warp_i * 16;
++        uint64_t* smem_read_Bitmap3_Warp = smem_read_Bitmap3 + Warp_i * 16;
++        
++        bool GlobalCopy = (tile_id_k + 1) < NumIter;
++        
++        // ====== Launch async load for the next tile =======
++        // Load the next tile data into the write buffer
++        CopyTripleBitmapToShared<TilingConfig::TILE_BITMAP_M_V3, TilingConfig>(
++            smem_write_Bitmap1, smem_write_Bitmap2, smem_write_Bitmap3,
++            Bitmap1TileGlobalPTR, Bitmap2TileGlobalPTR, Bitmap3TileGlobalPTR, GlobalCopy);
++        cp_async_group_commit();
++        
++        CopyCompressedDataToShared<TilingConfig>(
++            smem_write_SignMantissa, smem_write_FullValues,
++            SignMantissa + high_freq_start, CompressedFull + full_start,
++            high_freq_count, full_count, GlobalCopy);
++        cp_async_group_commit();
++        
++        // CopyTileFromGlobalToShared_X_64_BF16<TilingConfig::TILE_N2, TilingConfig>(
++        //     smem_write_B_PTR, BTileGlobalPTR, K_Global, N_Global, GlobalCopy);
++        if(GlobalCopy) R3Half(smem_write_B_PTR,BTileGlobalPTR+32,K_Global);
++        cp_async_group_commit();
++        
++        // ====== Key fix: improved interleaving =======
++        
++        // // 1. Load tile 1
++        // current_high_freq_start = median_offset_high_warp_ptr[tile_id_k * 8];
++        // current_full_start = median_offset_full_warp_ptr[tile_id_k * 8];
++        
++        R3Slice<TilingConfig>(
++            a, b, smem_read_SignMantissa, smem_read_FullValues,
++            smem_read_Bitmap1_Warp, smem_read_Bitmap2_Warp, smem_read_Bitmap3_Warp, 
++            start_exp, current_high_freq_start, current_full_start,
++            smem_B, warp_start_row, warp_start_col, 1);
++        __syncthreads();
++        R3Half(smem_B,BTileGlobalPTR,K_Global,GlobalCopy);
++        cp_async_group_commit();
++            
++        // 2. Compute tile 0
++        SingleMMASlice<TilingConfig>(c, a, b, 0);
++        
++        
++        R3Slice<TilingConfig>(
++            a, b, smem_read_SignMantissa, smem_read_FullValues,
++            smem_read_Bitmap1_Warp, smem_read_Bitmap2_Warp, smem_read_Bitmap3_Warp, 
++            start_exp, current_high_freq_start, current_full_start,
++            smem_read_B_PTR, warp_start_row, warp_start_col, 2);
++        
++        // 4. Compute tile 1
++        SingleMMASlice<TilingConfig>(c, a, b, 1);
++        
++        
++        R3Slice<TilingConfig>(
++            a, b, smem_read_SignMantissa, smem_read_FullValues,
++            smem_read_Bitmap1_Warp, smem_read_Bitmap2_Warp, smem_read_Bitmap3_Warp, 
++            start_exp, current_high_freq_start, current_full_start,
++            smem_read_B_PTR, warp_start_row, warp_start_col, 3);
++        
++        // 6. Compute tile 2
++        SingleMMASlice<TilingConfig>(c, a, b, 2);
++        
++        // 7. Wait for the next tile load to complete
++        cp_async_wait_group<0>();
++        __syncthreads();
++        
++        // 8. Compute tile 3
++        SingleMMASlice<TilingConfig>(c, a, b, 3);
++        
++        // 9. If another tile exists, load its tile 0 data
++        if (GlobalCopy) {
++            current_high_freq_start = median_offset_high_warp_ptr[(tile_id_k+1) * 8];
++            current_full_start = median_offset_full_warp_ptr[(tile_id_k+1) * 8];
++            
++            uint64_t* smem_write_Bitmap1_Warp = smem_write_Bitmap1 + Warp_i * 16;
++            uint64_t* smem_write_Bitmap2_Warp = smem_write_Bitmap2 + Warp_i * 16;
++            uint64_t* smem_write_Bitmap3_Warp = smem_write_Bitmap3 + Warp_i * 16;
++            
++            R3Slice<TilingConfig>(
++                a, b, smem_write_SignMantissa, smem_write_FullValues,
++                smem_write_Bitmap1_Warp, smem_write_Bitmap2_Warp, smem_write_Bitmap3_Warp, 
++                start_exp, current_high_freq_start, current_full_start,
++                smem_B, warp_start_row, warp_start_col, 0);
++        }
++    }
++    
++    // Store results using the existing code
++    float(*smem_CFrag)[TilingConfig::TILE_M + PADDING_SHARED_MEM_FOR_C] =
++        reinterpret_cast<float(*)[TilingConfig::TILE_M + PADDING_SHARED_MEM_FOR_C]>(smem1);
++    StoreToSharedMemoryFromRegisterBitmapV3<TilingConfig>(smem_CFrag, c);
++    __syncthreads();
++    
++    __nv_bfloat16* OutputPTR = Output + BatchID * (M_Global * N_Global) + Tile_Start_M + Tile_Start_N * M_Global;
++    
++    #pragma unroll
++    for (int i = warpId; i < TilingConfig::TILE_N2; i += TilingConfig::BLOCK_WARPS)
++        #pragma unroll
++        for (int j = threadIdx.x % WARP_SIZE; j < TilingConfig::TILE_M; j += WARP_SIZE)
++            OutputPTR[j + i * M_Global] = __float2bfloat16_rn((*(smem_CFrag + i))[j]);
++}
+diff -ruN compat/csrc/helpers.cuh staged/csrc/helpers.cuh
+--- compat/csrc/helpers.cuh	1970-01-01 08:00:00.000000000 +0800
++++ staged/csrc/helpers.cuh	2026-12-18 17:45:31.063145229 +0800
+@@ -0,0 +1,46 @@
++// For 64 < N < 80, all but the final 16 columns are present.
++// Every copy writes 16 bytes, with hardware zero-fill for missing rows.
++__device__ __forceinline__ void R3Copy80(__nv_bfloat16* dst,
++    const __nv_bfloat16* src,int stride,int n,bool valid=true) {
++    if(!valid)return;
++    const int col=threadIdx.x%8;
++    #pragma unroll
++    for(int i=0;i<5;i++) {
++        int row=threadIdx.x/8+16*i;
++        int size=row<n?16:0;
++        auto from=src+((row<n)?row:0)*stride+8*col;
++        unsigned to=__cvta_generic_to_shared(dst+row*64+8*((row&7)^col));
++        asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;\n"
++            ::"r"(to),"l"(from),"r"(size):"memory");
++    }
++}
++// Three 96x32 BF16 slabs. Slab 0 is reused after all warps have read
++// K=0:32. Slabs 1 and 2 ping-pong K=32:64 across adjacent K tiles.
++__device__ __forceinline__ void R3Half(__nv_bfloat16* dst,
++    const __nv_bfloat16* src,int stride,bool valid=true) {
++    if(!valid)return;
++    int col=threadIdx.x%4;
++    #pragma unroll
++    for(int i=0;i<3;i++) {
++        int row=threadIdx.x/4+32*i;
++        cp_async<16>(dst+row*32+8*((row&3)^col),src+row*stride+8*col,true);
++    }
++}
++template<class C>
++__device__ __forceinline__ void R3Slice(uint32_t (*a)[4],uint32_t (*b)[4],
++    const uint8_t* sign,const __nv_bfloat16* full,const uint64_t* b1,
++    const uint64_t* b2,const uint64_t* b3,uint8_t exp,int& hi,int& lo,
++    __nv_bfloat16* slab,int,int,int s) {
++    LoadBF16FragWithTripleBitmap_SingleRow(a[s&1],sign,full,b1,b2,b3,exp,hi,lo,s);
++    int lane=threadIdx.x%32;
++    int row=(lane%8)+8*(lane/16);
++    int col=2*(s&1)+((lane/8)&1);
++    auto ptr=slab+row*32+8*(col^(row&3));
++    unsigned address=__cvta_generic_to_shared(ptr);
++    #pragma unroll
++    for(int j=0;j<6;j++){
++        auto r=b[j+6*(s&1)];
++        asm volatile("ldmatrix.sync.aligned.x4.m8n8.shared.b16 {%0,%1,%2,%3}, [%4];\n"
++            :"=r"(r[0]),"=r"(r[1]),"=r"(r[2]),"=r"(r[3]):"r"(address+j*1024));
++    }
++}

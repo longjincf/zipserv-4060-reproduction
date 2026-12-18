@@ -1,6 +1,12 @@
 # ZipServ on an RTX 4060 Laptop
 
-**Round 2** · [English research note](research-note.md) · [Chinese findings](round2/report.md) · [Reproduction scripts and derived data](round2/README.md)
+**Round 3** · [English research note](research-note.md) · [Results in Chinese](round3/report.md) · [Optimized patch and reproduction](round3/README.md)
+
+On the measured synthetic problem, Safe80 and Fast96 each reached a three-block residency ceiling on SM89. At N = 65, 72 and 96, optimized kernel latency fell 25–30% relative to the host-patched compatibility build. The original upstream commit was not directly buildable with the local CUDA 12.0 toolkit.
+
+![Paired kernel results](round3/latency.png)
+
+**Round 2** · [English research note](research-note-round2.md) · [Chinese findings](round2/report.md) · [Reproduction scripts and derived data](round2/README.md)
 
 ## Round 1
 

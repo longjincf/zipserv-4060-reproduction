@@ -1,0 +1,28 @@
+id,rc,result,reason
+compat-72-memcheck,13,INDETERMINATE,instrumentation unavailable
+compat-96-memcheck,13,INDETERMINATE,instrumentation unavailable
+cs-compat-72-memcheck,0,PASS,one matching launch clean
+cs-compat-96-memcheck,0,PASS,one matching launch clean
+cs-guard-72-memcheck,0,PASS,one matching launch clean
+cs-guard-96-memcheck,0,PASS,one matching launch clean
+cs-single-96-memcheck,0,PASS,one matching launch clean
+cs-single-96-racecheck,0,PASS,one matching launch clean
+cs-staged-65-memcheck,0,PASS,one matching launch clean
+cs-staged-65-racecheck,0,PASS,one matching launch clean
+cs-staged-72-memcheck,0,PASS,one matching launch clean
+cs-staged-96-memcheck,0,PASS,one matching launch clean
+cs-staged-96-racecheck,0,PASS,one matching launch clean
+guard-72-memcheck,13,INDETERMINATE,instrumentation unavailable
+guard-96-memcheck,13,INDETERMINATE,instrumentation unavailable
+retry-compat-72-memcheck,255,INDETERMINATE,instrumentation unavailable
+retry-compat-96-memcheck,255,INDETERMINATE,instrumentation unavailable
+retry-guard-72-memcheck,255,INDETERMINATE,instrumentation unavailable
+retry-guard-96-memcheck,255,INDETERMINATE,instrumentation unavailable
+retry-single-96-memcheck,255,INDETERMINATE,instrumentation unavailable
+retry-staged-65-memcheck,255,INDETERMINATE,instrumentation unavailable
+retry-staged-72-memcheck,255,INDETERMINATE,instrumentation unavailable
+retry-staged-96-memcheck,255,INDETERMINATE,instrumentation unavailable
+single-96-memcheck,13,INDETERMINATE,instrumentation unavailable
+staged-65-memcheck,13,INDETERMINATE,instrumentation unavailable
+staged-72-memcheck,13,INDETERMINATE,instrumentation unavailable
+staged-96-memcheck,13,INDETERMINATE,instrumentation unavailable

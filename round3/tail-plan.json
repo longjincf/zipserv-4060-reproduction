@@ -1,0 +1,150 @@
+{
+  "created": 1797588346.4849746,
+  "kind": "numerical only, no timing statistics",
+  "warm": 1,
+  "iters": 1,
+  "random": 406094,
+  "order": [
+    [
+      66,
+      "guard"
+    ],
+    [
+      66,
+      "staged"
+    ],
+    [
+      70,
+      "guard"
+    ],
+    [
+      70,
+      "staged"
+    ],
+    [
+      71,
+      "guard"
+    ],
+    [
+      71,
+      "staged"
+    ],
+    [
+      76,
+      "guard"
+    ],
+    [
+      76,
+      "staged"
+    ],
+    [
+      75,
+      "guard"
+    ],
+    [
+      75,
+      "staged"
+    ],
+    [
+      79,
+      "staged"
+    ],
+    [
+      79,
+      "guard"
+    ],
+    [
+      67,
+      "staged"
+    ],
+    [
+      67,
+      "guard"
+    ],
+    [
+      78,
+      "staged"
+    ],
+    [
+      78,
+      "guard"
+    ],
+    [
+      77,
+      "staged"
+    ],
+    [
+      77,
+      "guard"
+    ],
+    [
+      73,
+      "staged"
+    ],
+    [
+      73,
+      "guard"
+    ],
+    [
+      69,
+      "guard"
+    ],
+    [
+      69,
+      "staged"
+    ],
+    [
+      68,
+      "guard"
+    ],
+    [
+      68,
+      "staged"
+    ],
+    [
+      74,
+      "guard"
+    ],
+    [
+      74,
+      "staged"
+    ]
+  ],
+  "command": [
+    "/usr/bin/nvcc",
+    "-ccbin",
+    "g++-12",
+    "-Icompat/kernel_benchmark",
+    "--std=c++14",
+    "--use_fast_math",
+    "-arch=sm_89",
+    "generate.cu",
+    "-o",
+    "tails/generate",
+    "-lcublas"
+  ],
+  "bindings": {
+    "tails/ref/B69.bin": "31333cd2a835dfdcb64762a0a77d83f44857908a65b97862ce9be8a913380d3f",
+    "tails/ref/B76.bin": "c24c80606dfa8528d907e65269027cc4df2ea029bee0854fdba51ebe827f8c7c",
+    "tails/ref/A.bin": "fbd68071b8ca3386e77ebaa633963d5ad9fabd9fc79be07efbad63e5a550adca",
+    "tails/ref/B75.bin": "3c9c47099415126d2c517ff0f0cfc26897fed6867ac96e5e5ea26e0747c602ef",
+    "tails/ref/B79.bin": "6cbed7b4d78a03a7499a11e5bbf0bb6d463a2917d33024556d0b56c95cd619e0",
+    "tails/ref/B78.bin": "5a8b91fba733b65e8401fe7599b0b084f09a74b20af5dc37ee5b02364feadf67",
+    "tails/ref/B68.bin": "836e57e5404ef5ecc469b41726847f1ac1434d63e207a57d65269254ecacb524",
+    "tails/ref/B67.bin": "41856d78910588b86110b91fe0bfb0c41d34f21feb5ee8c08111273f3ea7cc2c",
+    "tails/ref/B66.bin": "bfb6700e85e1a829a987139f7de5f94c0abf6b8e829c8252a9292bb31582502e",
+    "tails/ref/B70.bin": "11834a68175323bf5acb811d10b615258bcec28ede17289b4ba022aab883d05c",
+    "tails/ref/B73.bin": "66a144407ff2ac4d23acb71cf2c0619f4ddfe15e76d86c56b0040281e8fa7c2c",
+    "tails/ref/B74.bin": "ac6d2e7c9c438c468d6f851f04fbd85bf8f2603235f2bb6266bb11f8f6b3887b",
+    "tails/ref/B71.bin": "ff7e5d46a5e46b34a3fef0098d92d7540e3d570401ac2b9934abc1547da1efb6",
+    "tails/ref/B77.bin": "900826574f38f2a100389563ec7604df16f2f9de817b3a1fd8062a3f5784d525",
+    "tails/generate": "4e069596cdca1df1e40f2faf68c5d6c2b3cb4ef685666aa978d53b79c777a8db",
+    "probe": "51830960f8441246b3844c30bc1f58c261b6bc447f6cd91d542c6a618f9f2698",
+    "probe.diff": "c01cd4c9c1b3841306f8a7697b22b66c7a152468bd6e7498aee66a1dbc20a26a",
+    "reference": "4848eea4f701eb6e6e54d9d752ac63e7cdd4dbe857c29c0faa6997b8af5eaf4b",
+    "tailcheck.py": "d168874fa1f4b42f212a614e32736e027ef15d666da41a5197a2be37b962ee14",
+    "plan.json": "c24a79ce632e9716ced02a9a6f641b8aab70a784612edf986657518a39bd079f",
+    "staged/build/libL_API.so": "e65c15b103d34fa9e1797109b27fa8370a1f9892d79e794d4279ecd1c28c8bda",
+    "guard/build/libL_API.so": "616076424680cfd072e34c691c878bb9fc5f62fc798d321d7cf99b160613f37e"
+  }
+}

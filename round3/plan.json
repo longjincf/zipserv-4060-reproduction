@@ -1,0 +1,456 @@
+{
+  "time": 1797587405.3358815,
+  "commit": "15378387cb09634527ab0b20b7abfc9ffd5b62c5",
+  "M": 4096,
+  "K": 4096,
+  "split": 1,
+  "seed": 12345,
+  "blocks": 5,
+  "random": 406093,
+  "timing": [
+    [
+      "b1-staged-96",
+      96,
+      "staged"
+    ],
+    [
+      "b1-guard-65",
+      65,
+      "guard"
+    ],
+    [
+      "b1-pad-65",
+      65,
+      "pad"
+    ],
+    [
+      "b1-staged-65",
+      65,
+      "staged"
+    ],
+    [
+      "b1-guard-72",
+      72,
+      "guard"
+    ],
+    [
+      "b1-pad-96",
+      96,
+      "pad"
+    ],
+    [
+      "b1-compat-72",
+      72,
+      "compat"
+    ],
+    [
+      "b1-compat-96",
+      96,
+      "compat"
+    ],
+    [
+      "b1-single-96",
+      96,
+      "single"
+    ],
+    [
+      "b1-staged-72",
+      72,
+      "staged"
+    ],
+    [
+      "b1-guard-96",
+      96,
+      "guard"
+    ],
+    [
+      "b1-pad-72",
+      72,
+      "pad"
+    ],
+    [
+      "b1-compat-65",
+      65,
+      "compat"
+    ],
+    [
+      "b2-staged-72",
+      72,
+      "staged"
+    ],
+    [
+      "b2-pad-65",
+      65,
+      "pad"
+    ],
+    [
+      "b2-pad-72",
+      72,
+      "pad"
+    ],
+    [
+      "b2-single-96",
+      96,
+      "single"
+    ],
+    [
+      "b2-staged-96",
+      96,
+      "staged"
+    ],
+    [
+      "b2-staged-65",
+      65,
+      "staged"
+    ],
+    [
+      "b2-pad-96",
+      96,
+      "pad"
+    ],
+    [
+      "b2-guard-96",
+      96,
+      "guard"
+    ],
+    [
+      "b2-compat-72",
+      72,
+      "compat"
+    ],
+    [
+      "b2-compat-65",
+      65,
+      "compat"
+    ],
+    [
+      "b2-guard-72",
+      72,
+      "guard"
+    ],
+    [
+      "b2-compat-96",
+      96,
+      "compat"
+    ],
+    [
+      "b2-guard-65",
+      65,
+      "guard"
+    ],
+    [
+      "b3-pad-72",
+      72,
+      "pad"
+    ],
+    [
+      "b3-compat-65",
+      65,
+      "compat"
+    ],
+    [
+      "b3-pad-96",
+      96,
+      "pad"
+    ],
+    [
+      "b3-guard-72",
+      72,
+      "guard"
+    ],
+    [
+      "b3-compat-72",
+      72,
+      "compat"
+    ],
+    [
+      "b3-guard-65",
+      65,
+      "guard"
+    ],
+    [
+      "b3-guard-96",
+      96,
+      "guard"
+    ],
+    [
+      "b3-staged-72",
+      72,
+      "staged"
+    ],
+    [
+      "b3-single-96",
+      96,
+      "single"
+    ],
+    [
+      "b3-pad-65",
+      65,
+      "pad"
+    ],
+    [
+      "b3-compat-96",
+      96,
+      "compat"
+    ],
+    [
+      "b3-staged-96",
+      96,
+      "staged"
+    ],
+    [
+      "b3-staged-65",
+      65,
+      "staged"
+    ],
+    [
+      "b4-pad-72",
+      72,
+      "pad"
+    ],
+    [
+      "b4-single-96",
+      96,
+      "single"
+    ],
+    [
+      "b4-pad-96",
+      96,
+      "pad"
+    ],
+    [
+      "b4-staged-65",
+      65,
+      "staged"
+    ],
+    [
+      "b4-staged-72",
+      72,
+      "staged"
+    ],
+    [
+      "b4-compat-72",
+      72,
+      "compat"
+    ],
+    [
+      "b4-pad-65",
+      65,
+      "pad"
+    ],
+    [
+      "b4-compat-96",
+      96,
+      "compat"
+    ],
+    [
+      "b4-guard-96",
+      96,
+      "guard"
+    ],
+    [
+      "b4-compat-65",
+      65,
+      "compat"
+    ],
+    [
+      "b4-guard-72",
+      72,
+      "guard"
+    ],
+    [
+      "b4-staged-96",
+      96,
+      "staged"
+    ],
+    [
+      "b4-guard-65",
+      65,
+      "guard"
+    ],
+    [
+      "b5-staged-65",
+      65,
+      "staged"
+    ],
+    [
+      "b5-pad-72",
+      72,
+      "pad"
+    ],
+    [
+      "b5-staged-96",
+      96,
+      "staged"
+    ],
+    [
+      "b5-single-96",
+      96,
+      "single"
+    ],
+    [
+      "b5-pad-65",
+      65,
+      "pad"
+    ],
+    [
+      "b5-compat-96",
+      96,
+      "compat"
+    ],
+    [
+      "b5-guard-72",
+      72,
+      "guard"
+    ],
+    [
+      "b5-pad-96",
+      96,
+      "pad"
+    ],
+    [
+      "b5-guard-65",
+      65,
+      "guard"
+    ],
+    [
+      "b5-guard-96",
+      96,
+      "guard"
+    ],
+    [
+      "b5-compat-72",
+      72,
+      "compat"
+    ],
+    [
+      "b5-staged-72",
+      72,
+      "staged"
+    ],
+    [
+      "b5-compat-65",
+      65,
+      "compat"
+    ]
+  ],
+  "activity": [
+    [
+      "a-compat-65",
+      65,
+      "compat"
+    ],
+    [
+      "a-guard-65",
+      65,
+      "guard"
+    ],
+    [
+      "a-staged-65",
+      65,
+      "staged"
+    ],
+    [
+      "a-pad-65",
+      65,
+      "pad"
+    ],
+    [
+      "a-compat-72",
+      72,
+      "compat"
+    ],
+    [
+      "a-guard-72",
+      72,
+      "guard"
+    ],
+    [
+      "a-staged-72",
+      72,
+      "staged"
+    ],
+    [
+      "a-pad-72",
+      72,
+      "pad"
+    ],
+    [
+      "a-compat-96",
+      96,
+      "compat"
+    ],
+    [
+      "a-guard-96",
+      96,
+      "guard"
+    ],
+    [
+      "a-staged-96",
+      96,
+      "staged"
+    ],
+    [
+      "a-pad-96",
+      96,
+      "pad"
+    ],
+    [
+      "a-single-96",
+      96,
+      "single"
+    ]
+  ],
+  "warm": 100,
+  "iters": 2000,
+  "primary": "guard F/staged F within block at 65,72,96. Guard clamps unused offset lookahead. Also compat F/staged F and same-process T/F. Report medians and inclusive quartiles. Success: all five numerical checks, no spills, driver ceiling >=3 and median speedup vs guard >1; cuBLAS speedup separate.",
+  "secondary": "same cubin pad vs staged; second Fast96 single implementation vs guard. Pilot-selected staged is primary, no exclusions for latency.",
+  "output": "all final P/T/F finite, exact input host/device, independent decode exact, all full pairs and all FP64 comparisons abs <= 2e-5+0.01*abs(ref), near <2e-5. Require F byte equality against guard within block for optimization claim.",
+  "stop": "2s cooling, before each stop on >=85C or other compute jobs or free<1GB. 120s timeout; stop on failed execution or reference check. Keep failures. Retries fresh IDs only.",
+  "bindings": {
+    "diagnostic": "a6024c30d44e1e6fa630e73a8aae92e8b4222a2adc0fd03e185fae21830bc918",
+    "traced": "165b6f133e5fe78cb62dfdcff55835e1abbbae3efd2a74eb3cb73416e934b938",
+    "reference": "4848eea4f701eb6e6e54d9d752ac63e7cdd4dbe857c29c0faa6997b8af5eaf4b",
+    "reference.cpp": "12b0731ed13543355d1c7a251aace80799ba93a957f17c7461d8d87346601c06",
+    "run.py": "ee1d930dc52bc5435e701bd3f0c716dd139340fc584c0f142958ccc4d6600d21",
+    "helpers.cuh": "30b55bb98fc5a22c0236db0c7bdcda6332e8fa3b6e1b938c2a4a74c0f8c6bb91",
+    "patch.py": "dc58171cdd703278f2a93c6559e4085b431f54b88dcded3c755424fd0ea349f1",
+    "build.sh": "37d54056269e29ed91803930485f10eeeaa12d84131f903eb5b7f07c85360049",
+    "pad.sh": "3050f07090145b0aff5da29090e5ae855876eed52a6d800f19e0a108e2d33aaf",
+    "occupancy.cpp": "9c2117599c0720eaf20e6749fbaf88a32bbbe2672e037257d71e52f301768e68",
+    "occupancy.py": "22a87d6e3b82a7cc2cfc6d64625f22476d1b7684eb43508df0ebab372aa90a23",
+    "freeze.py": "b4323d6e97321d288de4844aadbc6f02ec4a6eb1a899733a012000218c9f8f4e",
+    "diag.diff": "c612ce2c539aed1f8a5b81ee4cded650f53ed5c636dda3859b80df578e464c1d",
+    "activity.diff": "67e352ce3f0abf77c6a6a4821337d8d9f28b741214136e784bcfb7d40a70b6c4",
+    "activity.h": "9b5a24bd161db555477a02fe1a621a1ada81ed924f4e868499f2bb354516ad6b",
+    "insert.inc": "3e6c8ccd29b38ac1df07fe052b99cd08d168b52353c2bb4c06e3afdb8eac7529",
+    "generate.cu": "64a9670068644857a5615976ced0870e7402bdecc791cb422720527d98f2e969",
+    "ref/A.bin": "fbd68071b8ca3386e77ebaa633963d5ad9fabd9fc79be07efbad63e5a550adca",
+    "ref/B65.bin": "6599ab3d7cc3948c70207a158cf893e9c85006e24e9b70e9411c02b4edf54bdf",
+    "ref/B72.bin": "f84b465daa776ccdd73bb455ccff3f383d4740b54f239db9c032e0ba1509a3d1",
+    "ref/B96.bin": "41e42071bb5d8b767808163bedae9c4a7bab3b215bc54b19fd730f5264fd45df",
+    "ref/R65.f64": "131fca8901e24b960c60b3666fa8af7e8db546be963f1cfe5aaeedbece6972dc",
+    "ref/R72.f64": "7a13134b7b3fb945cde0bdd045e16feaae274f6e347da445e8bd289b68a9d4c0",
+    "ref/R96.f64": "e3c0f547e28877b3f0108a567285f92f81bafbcbda5199e8c17c0e4d58b1963c",
+    "compat/build/libL_API.so": "cfac901c497ecd96807e60b3ca47b73c2e665a13cb744c4b671b80116ee90007",
+    "compat.diff": "2d3f8435e35e5a564dc2a79276fa1c7c6019f1579a59ad1adc3773dd545bcf9a",
+    "compat.log": "467c81ec753f5301f053202ebcb5978b63df3860c8624d48bb8262865a919555",
+    "compat.resources.csv": "39cf0838a4dca706bf22cd43dcf27cb3be6fe7559046c4b0e3df8eca0430f08a",
+    "guard/build/libL_API.so": "616076424680cfd072e34c691c878bb9fc5f62fc798d321d7cf99b160613f37e",
+    "guard.diff": "8f669be6756be68343b247cacde12aa077d75682421053b999e7dccd257e6d0b",
+    "guard.log": "28e6f88adda2aae59904dbbed2ede694f0563e660c30e5d6939ba79ff97a7a9f",
+    "guard.resources.csv": "71cc2bc686708dd17e4197e53341c5c2092f9d491f75d1ff84250f427ffd50fe",
+    "staged/build/libL_API.so": "e65c15b103d34fa9e1797109b27fa8370a1f9892d79e794d4279ecd1c28c8bda",
+    "staged.diff": "30d71fc80550f6107e0bcbb8a844b1b49b24e844a3eb8c9477dc78e16aa7949a",
+    "staged.log": "83745be71af92d1387a7c73133b1cdd94f43c53903f62263c657b273a5cd5324",
+    "staged.resources.csv": "376b52908172261def82043d04c4f3e4af9a79adbfd5d0927152013b640ff52c",
+    "pad/build/libL_API.so": "2262bbe9c87e9464e17d8c60b1deea7ad13991fd28435f1e4ab14df34033633d",
+    "pad.diff": "f1c1c91d7f140fdce20a8ba4a37029854c3842bea1edaf1f6326b6818c4eadd1",
+    "pad.log": "579d22ec18bcc68e46b2ff4a90e786b71bca8a70cb87f8b1bc307351ad06fd0a",
+    "pad.resources.csv": "19b5a3e85bed5f5902b68aecf3731192143f0a37ad45ca53ef64b66574238e34",
+    "single/build/libL_API.so": "ac0915b140b5adcc198e12e46eba6b35dc0b088cb8ba93df0f7d5994f7d04653",
+    "single.diff": "b7b31700757af754decc327e7284ae071d680b49720587b47a3418ee9bd0d6ee",
+    "single.log": "8c5455e96c66fe337ec501b95c10c759deb25e305dfe88383c613b81d1a9d7d9",
+    "single.resources.csv": "15684a000d2b8ade134d058016eddc3e8aded4063798129ab03071686d8ca7fb"
+  }
+}
