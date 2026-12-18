@@ -1,20 +1,18 @@
-# Where the fused advantage changes on an RTX 4060 Laptop
+# Why does ZipServ lose its lead above 64 columns?
 
-**Question.** How does output width affect the latency and numerical agreement of the released ZipServ BF16 benchmark?
+**Result.** On one RTX 4060 Laptop GPU, the fused kernel beat the DEFAULT_MATH cuBLAS baseline at 64 and 80 columns in all five blocks. It lost at the other eleven sampled widths. Two changes coincide at 65 columns: cuBLAS selects a faster implementation and the fused launch can accommodate fewer resident blocks.
 
-**Scope.** I tested HPMLL commit 1537838 on one RTX 4060 Laptop GPU (8 GB, SM 8.9). CUDA 12.0 rejected host calls to device-only BF16 bit casts. A separate compatibility build replaced those host conversions with raw BF16 representations. GPU kernels were unchanged. The original build did not run.
+| Output width | 64 | 65 | 72 | 80 | 81 | 96 | 128 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| cuBLAS, µs | 269.8 | 221.1 | 224.2 | 227.0 | 227.9 | 230.3 | 232.5 |
+| Fused, µs | 167.2 | 255.9 | 257.7 | 178.9 | 276.8 | 274.4 | 320.1 |
+| Median paired ratio | 1.613 | 0.864 | 0.870 | 1.269 | 0.823 | 0.839 | 0.726 |
+| Max fused blocks/SM | 3 | 2 | 2 | 3 | 2 | 2 | 2 |
 
-**Design.** With synthetic inputs (seed 12345), M = K = 4096 and SplitK = 1, five randomized blocks yielded 30 processes. Each implementation used 100 warmups and 2000 timed calls. I divided the TC-labelled cuBLAS latency by fused latency within each process. The [paper’s Figure 11](https://cse.hkust.edu.hk/~weiwa/papers/zipserv-asplos26.pdf) covers multiple layer shapes on different GPUs and uses 1000 timed calls.
+**Dispatch.** Separate CUPTI runs captured 84,000 activities across 13 widths with zero reported drops. At 64 columns, cuBLAS launches a 256×128 GEMM followed by a split-K reduction. At 65 it selects a single 64×128 GEMM. Removing the 8.7 µs reduction accounts for only part of the roughly 49 µs difference. The fused SplitK argument was fixed at one.
 
-|N|8|16|32|64|128|256|
-|---|---:|---:|---:|---:|---:|---:|
-|Median ratio|1.277|1.273|1.311|1.613|0.726|0.721|
-|IQR width|0.00063|0.00098|0.00161|0.00019|0.00025|0.00028|
+**Resource test.** With 64 blocks on 24 SMs, reducing the residency ceiling from three to two leaves at least 16 blocks waiting. In five randomized control processes, increasing only the Fast64 dynamic shared-memory reservation from 32,768 to 33,280 bytes reduced that ceiling and raised paired latency by **45.8%**. At 72 and 80 columns, shared memory is identical, but the boundary and aligned kernels use 199 and 159 registers per thread respectively. Only the latter allows three resident blocks. At 96 columns, shared memory alone prevents three. Hardware-counter access was denied, so these are driver limits. Achieved occupancy and cache effects remain unresolved.
 
-**Observation.** From N = 64 to 128, fused latency rose from 0.167 to 0.320 ms while the TC-labelled baseline fell from 0.270 to 0.233 ms. The crossover involves both implementations. Fixed within-process ordering and cache treatment limit causal interpretation. Events exclude host compression, transfers and cache flushing.
+**Numerics.** All 65 timed processes checked host and device inputs, exact standalone decompression and final outputs. Across three paths, zero of 74,956,800 comparisons exceeded the predefined screen of 2e−5 + 0.01|FP64 reference|. Fused and baseline outputs differed at 64 columns despite passing the screen.
 
-**Numerics.** Independent diagnostics recovered every BF16 word of the synthetic A matrix through standalone decompression. At N = 64, 644 of 262,144 fused outputs differed from the TC-labelled reference beyond the upstream relative threshold. The largest relative discrepancy (34.9%) occurred at an absolute difference of 2.20e−7. Across all widths and three implementations, no diagnostic output exceeded the predefined absolute-plus-relative screen against a supplemental full FP64 reference. Timing processes lacked complete output arrays, so their ratios remain exploratory.
-
-**Evidence.** Separate CUPTI runs at 16 and 128 captured 6300 kernel activities each with zero reported drops. The cuBLAS modes selected distinct kernels. Instruction-level Tensor Core usage remains unverified. Nsight imports were insufficient for activity attribution.
-
-**Next experiment.** Sample intermediate widths, preserve post-timing array checks per process and inspect kernel resource use. These measurements support no claim about serving latency.
+**Scope.** [HPMLL 1537838](https://github.com/HPMLL/ZipServ_ASPLOS26/tree/15378387cb09634527ab0b20b7abfc9ffd5b62c5), host BF16 compatibility patch, CUDA 12.0, synthetic BF16, M = K = 4096. Five randomized blocks, 100 warmups and 2000 timed calls per path. Compression and post-run validation were outside the events. The next test is to reduce resource use in Safe80 and Fast96 while checking for spills. No serving speedup is implied.

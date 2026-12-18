@@ -1,0 +1,108 @@
+diff -ru upstream/csrc/L_API.cu compat/csrc/L_API.cu
+--- upstream/csrc/L_API.cu	2026-11-22 16:45:26.000000000 +0800
++++ compat/csrc/L_API.cu	2026-12-18 15:42:53.051436219 +0800
+@@ -435,7 +435,7 @@
+                                                 __nv_bfloat16 val = A_bf16[row * K + col];
+                                                 
+                                                 // Extract BF16 components
+-                                                uint16_t bf16_bits = __bfloat16_as_ushort(val);
++                                                uint16_t bf16_bits = static_cast<__nv_bfloat16_raw>(val).x;
+                                                 uint8_t sign = (bf16_bits >> 15) & 0x1;
+                                                 uint8_t exponent = (bf16_bits >> 7) & 0xFF;
+                                                 uint8_t mantissa = bf16_bits & 0x7F;
+diff -ru upstream/kernel_benchmark/test_mm.cu compat/kernel_benchmark/test_mm.cu
+--- upstream/kernel_benchmark/test_mm.cu	2026-11-22 16:45:26.000000000 +0800
++++ compat/kernel_benchmark/test_mm.cu	2026-12-18 15:42:53.057118936 +0800
+@@ -72,7 +72,7 @@
+     // Print some BF16 internal details
+     printf("BF16 details example (first 4 elements):\n");
+     for (int i = 0; i < std::min(4, rows * cols); i++) {
+-        uint16_t bits = __bfloat16_as_ushort(matrix[i]);
++        uint16_t bits = static_cast<__nv_bfloat16_raw>(matrix[i]).x;
+         uint8_t sign = (bits >> 15) & 0x1;
+         uint8_t exponent = (bits >> 7) & 0xFF;
+         uint8_t mantissa = bits & 0x7F;
+@@ -100,7 +100,7 @@
+     // Print some BF16 internal details
+     printf("BF16 details example (first 4 elements):\n");
+     for (int i = 0; i < std::min(4, rows * cols); i++) {
+-        uint16_t bits = __bfloat16_as_ushort(matrix[i]);
++        uint16_t bits = static_cast<__nv_bfloat16_raw>(matrix[i]).x;
+         uint8_t sign = (bits >> 15) & 0x1;
+         uint8_t exponent = (bits >> 7) & 0xFF;
+         uint8_t mantissa = bits & 0x7F;
+@@ -157,7 +157,7 @@
+     // Print high-frequency exponents
+     printf("High-frequency exponent values (7 entries):\n");
+     for (int i = 0; i < 7; i++) {
+-        uint16_t bits = __bfloat16_as_ushort(top_exponents[i]);
++        uint16_t bits = static_cast<__nv_bfloat16_raw>(top_exponents[i]).x;
+         uint8_t exponent = (bits >> 7) & 0xFF;
+         printf("  Exponent[%d] = %d (0x%04X)\n", i, exponent, bits);
+     }
+@@ -176,7 +176,7 @@
+     int full_display = std::min(full_count, 20);
+     printf("\nNon-high-frequency element examples (first %d):\n", full_display);
+     for (int i = 0; i < full_display; i++) {
+-        uint16_t bits = __bfloat16_as_ushort(full_values[i]);
++        uint16_t bits = static_cast<__nv_bfloat16_raw>(full_values[i]).x;
+         uint8_t sign = (bits >> 15) & 0x1;
+         uint8_t exponent = (bits >> 7) & 0xFF;
+         uint8_t mantissa = bits & 0x7F;
+@@ -245,7 +245,7 @@
+                 
+                 if (row < M && col < K) {
+                     __nv_bfloat16 val = A_h[row * K + col];
+-                    uint16_t bits = __bfloat16_as_ushort(val);
++                    uint16_t bits = static_cast<__nv_bfloat16_raw>(val).x;
+                     uint8_t sign = (bits >> 15) & 0x1;
+                     uint8_t exponent = (bits >> 7) & 0xFF;
+                     uint8_t mantissa = bits & 0x7F;
+diff -ru upstream/kernel_benchmark/utils.h compat/kernel_benchmark/utils.h
+--- upstream/kernel_benchmark/utils.h	2026-11-22 16:45:26.000000000 +0800
++++ compat/kernel_benchmark/utils.h	2026-12-18 15:42:53.054234487 +0800
+@@ -157,7 +157,7 @@
+             
+             // Assemble into BF16 value
+             uint16_t bf16_bits = ((sign & 0x1) << 15) | ((exponent & 0xFF) << 7) | (mantissa & 0x7F);
+-            A_h[i * K + j] = __ushort_as_bfloat16(bf16_bits);
++            A_h[i * K + j] = __nv_bfloat16(__nv_bfloat16_raw{bf16_bits});
+         }
+     }
+     
+@@ -191,7 +191,7 @@
+     std::map<int, int> exponent_map;
+     
+     for (int i = 0; i < M * K; i++) {
+-        uint16_t bits = __bfloat16_as_ushort(matrix[i]);
++        uint16_t bits = static_cast<__nv_bfloat16_raw>(matrix[i]).x;
+         uint8_t exponent = (bits >> 7) & 0xFF;
+         exponent_map[exponent]++;
+     }
+@@ -434,7 +434,7 @@
+                                                 __nv_bfloat16 val = A_bf16[row * K + col];
+                                                 
+                                                 // Extract BF16 components
+-                                                uint16_t bf16_bits = __bfloat16_as_ushort(val);
++                                                uint16_t bf16_bits = static_cast<__nv_bfloat16_raw>(val).x;
+                                                 uint8_t sign = (bf16_bits >> 15) & 0x1;
+                                                 uint8_t exponent = (bf16_bits >> 7) & 0xFF;
+                                                 uint8_t mantissa = bf16_bits & 0x7F;
+@@ -659,7 +659,7 @@
+     std::cout << "  Index   BF16 bits  Sign  Exponent  Mantissa  Float\n";
+     for (int i = 0; i < print_limit; ++i) {
+         __nv_bfloat16 bf16_val = (*compressed_full)[i];
+-        uint16_t bits = __bfloat16_as_ushort(bf16_val);
++        uint16_t bits = static_cast<__nv_bfloat16_raw>(bf16_val).x;
+         uint8_t sign = (bits >> 15) & 0x1;
+         uint8_t exponent = (bits >> 7) & 0xFF;
+         uint8_t mantissa = bits & 0x7F;
+@@ -699,7 +699,7 @@
+     for (int i = 0; i < 7; i++) {
+         // Create BF16 value with exponent part only
+         uint16_t exp_bits = (top_exponent_values[i] & 0xFF) << 7;
+-        (*top_exponents)[i] = __ushort_as_bfloat16(exp_bits);
++        (*top_exponents)[i] = __nv_bfloat16(__nv_bfloat16_raw{exp_bits});
+     }
+     
+     // Call compression function (needs reimplementation for direct BF16 operations)

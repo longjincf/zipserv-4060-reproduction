@@ -1,6 +1,10 @@
 # ZipServ on an RTX 4060 Laptop
 
-A single-GPU BF16 kernel study. Read [the Chinese report](report.md) and [one-page research note](research-note.md). This is an independent compatibility build from [HPMLL at 1537838](https://github.com/HPMLL/ZipServ_ASPLOS26/tree/15378387cb09634527ab0b20b7abfc9ffd5b62c5). No model or serving stack is required.
+**Round 2** · [English research note](research-note.md) · [Chinese findings](round2/report.md) · [Reproduction scripts and derived data](round2/README.md)
+
+## Round 1
+
+A single-GPU BF16 kernel study. Read [the Chinese report](report.md) and [round-one note](research-note-round1.md). This is an independent compatibility build from [HPMLL at 1537838](https://github.com/HPMLL/ZipServ_ASPLOS26/tree/15378387cb09634527ab0b20b7abfc9ffd5b62c5). No model or serving stack is required.
 
 ## Rebuild in an empty Linux directory
 
