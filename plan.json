@@ -1,0 +1,78 @@
+{
+  "epoch": 1797579870.598717,
+  "commit": "15378387cb09634527ab0b20b7abfc9ffd5b62c5",
+  "pilot": "pilot",
+  "seed": 406089,
+  "order": [
+    [
+      256,
+      32,
+      16,
+      8,
+      128,
+      64
+    ],
+    [
+      16,
+      8,
+      64,
+      256,
+      32,
+      128
+    ],
+    [
+      64,
+      256,
+      8,
+      128,
+      32,
+      16
+    ],
+    [
+      256,
+      8,
+      128,
+      64,
+      16,
+      32
+    ],
+    [
+      32,
+      8,
+      64,
+      128,
+      256,
+      16
+    ]
+  ],
+  "M": 4096,
+  "K": 4096,
+  "SplitK": 1,
+  "input": "synthetic mt19937 12345",
+  "warm": 100,
+  "iters": 2000,
+  "diag": [
+    8,
+    16,
+    32,
+    64,
+    128,
+    256
+  ],
+  "trace": [
+    16,
+    128
+  ],
+  "primary": "TC/fused within process then median and linear quartiles",
+  "secondary": "nonTC/fused",
+  "cooldown_s": 2,
+  "timeout_s": 120,
+  "stop": "stop series on nonzero, incomplete, GPU compute occupancy before run, temp >=85 C or free <1 GB. isolate failed shapes, retain failures. retry with fresh ID only",
+  "numeric": "diagnostic finite full pairs abs<=2e-5+0.01*abs(ref), near zero abs(ref)<2e-5. Same tolerance vs 256 FP64 samples per shape (index 65537*j mod MN). BF16 unit roundoff 2^-8 each, allow two roundings plus accumulation margin, absolute floor ~0.04 typical output scale x 0.0005 for cancellation, screening heuristic not bound. Require exact standalone A bits. Stock print threshold 1e-4 descriptive only. Timing output without finite checks indeterminate.",
+  "binding": {
+    "run.py": "e0167b1a5297baee04eab51f93a39e8f44a16e574caefb6c26c3d9d41a8c96ea",
+    "compat.diff": "2d3f8435e35e5a564dc2a79276fa1c7c6019f1579a59ad1adc3773dd545bcf9a",
+    "compat/kernel_benchmark/test_mm": "8c1f346b74dd8b88b86de58a5e9b4d581cddbaa2dfc463b32af5ea8eb349a420",
+    "compat/build/libL_API.so": "cfac901c497ecd96807e60b3ca47b73c2e665a13cb744c4b671b80116ee90007"
+  }
+}

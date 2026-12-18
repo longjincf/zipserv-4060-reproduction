@@ -1,0 +1,6 @@
+import random,json,time,hashlib
+from pathlib import Path
+r=random.Random(406089)
+ns=[8,16,32,64,128,256]
+p=dict(epoch=time.time(),commit='15378387cb09634527ab0b20b7abfc9ffd5b62c5',pilot='pilot',seed=406089,order=[r.sample(ns,len(ns)) for i in range(5)],M=4096,K=4096,SplitK=1,input='synthetic mt19937 12345',warm=100,iters=2000,diag=ns,trace=[16,128],primary='TC/fused within process then median and linear quartiles',secondary='nonTC/fused',cooldown_s=2,timeout_s=120,stop='stop series on nonzero, incomplete, GPU compute occupancy before run, temp >=85 C or free <1 GB. isolate failed shapes, retain failures. retry with fresh ID only',numeric='diagnostic finite full pairs abs<=2e-5+0.01*abs(ref), near zero abs(ref)<2e-5. Same tolerance vs 256 FP64 samples per shape (index 65537*j mod MN). BF16 unit roundoff 2^-8 each, allow two roundings plus accumulation margin, absolute floor ~0.04 typical output scale x 0.0005 for cancellation, screening heuristic not bound. Require exact standalone A bits. Stock print threshold 1e-4 descriptive only. Timing output without finite checks indeterminate.',binding={x:hashlib.sha256(Path(x).read_bytes()).hexdigest() for x in ['run.py','compat.diff','compat/kernel_benchmark/test_mm','compat/build/libL_API.so']})
+with open('plan.json','x') as f:json.dump(p,f,indent=2)

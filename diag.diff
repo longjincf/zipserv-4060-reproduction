@@ -1,0 +1,121 @@
+--- compat/kernel_benchmark/test_mm.cu	2026-12-18 15:42:53.057118936 +0800
++++ diagnostic.cu	2026-12-18 15:50:04.045869281 +0800
+@@ -400,7 +400,7 @@
+     
+     // Tensor core disabled
+     printf("Running CuBLAS without Tensor Core...\n");
+-    cublasSetMathMode(handle, CUBLAS_PEDANTIC_MATH);
++    {checkCublasError(cublasSetMathMode(handle, CUBLAS_PEDANTIC_MATH),__LINE__); cublasMath_t mode; checkCublasError(cublasGetMathMode(handle,&mode),__LINE__);printf("MODE %d\n",(int)mode);}
+     cudaDeviceSynchronize();
+     int              m = M_GLOBAL, n = N_GLOBAL, k = K_GLOBAL;
+     const float      alpha     = 1.0;
+@@ -439,7 +439,7 @@
+         
+         // Measure only the GEMM operation time, excluding cache flush overhead
+         cudaEventRecord(start);
+-        cublasGemmEx(handle,
++        checkCublasError(cublasGemmEx(handle,
+                      CUBLAS_OP_T,
+                      CUBLAS_OP_N,
+                      m,
+@@ -457,7 +457,7 @@
+                      CUDA_R_16BF,
+                      m,
+                      CUDA_R_32F,
+-                     CuBlasALG);
++                     CuBlasALG),__LINE__);
+         cudaEventRecord(stop);
+         cudaEventSynchronize(stop);
+         
+@@ -473,7 +473,7 @@
+         
+     // Tensor core enabled
+     printf("Running CuBLAS with Tensor Core...\n");
+-    cublasSetMathMode(handle, CUBLAS_DEFAULT_MATH);
++    {checkCublasError(cublasSetMathMode(handle, CUBLAS_DEFAULT_MATH),__LINE__); cublasMath_t mode; checkCublasError(cublasGetMathMode(handle,&mode),__LINE__);printf("MODE %d\n",(int)mode);}
+     cudaDeviceSynchronize();
+     for (int i = 0; i < WARM_UP_ITERATION; i++) {
+         cublas_status = cublasGemmEx(handle,
+@@ -508,7 +508,7 @@
+         
+         // Measure only the GEMM operation time, excluding cache flush overhead
+         cudaEventRecord(start);
+-        cublasGemmEx(handle,
++        checkCublasError(cublasGemmEx(handle,
+                      CUBLAS_OP_T,
+                      CUBLAS_OP_N,
+                      m,
+@@ -526,7 +526,7 @@
+                      CUDA_R_16BF,
+                      m,
+                      CUDA_R_32F,
+-                     CuBlasALG);
++                     CuBlasALG),__LINE__);
+         cudaEventRecord(stop);
+         cudaEventSynchronize(stop);
+         
+@@ -783,7 +783,7 @@
+     printf("Running warmup...\n");
+     for (int i = 0; i < WARM_UP_ITERATION; i++) {
+         // printf("  Warmup iteration %d/%d\n", i+1, WARM_UP_ITERATION);
+-        BF16TripleBitmap_MM_API(0,
++        if(BF16TripleBitmap_MM_API(0,
+                         sign_mantissa_gpu,
+                         compressed_full_gpu,
+                         bitmap1_gpu,
+@@ -800,7 +800,7 @@
+                         N_GLOBAL,
+                         K_GLOBAL,
+                         Reduction_Workspace_BF16TripleBitmap,
+-                        Split_K);
++                        Split_K)!=cudaSuccess) return 74;
+         cudaDeviceSynchronize();
+         checkLastCudaError(__LINE__);
+     }
+@@ -816,7 +816,7 @@
+         
+         // Measure only the MM operation time, excluding cache flush overhead
+         cudaEventRecord(start);
+-        BF16TripleBitmap_MM_API(0,
++        if(BF16TripleBitmap_MM_API(0,
+                         sign_mantissa_gpu,
+                         compressed_full_gpu,
+                         bitmap1_gpu,
+@@ -833,7 +833,7 @@
+                         N_GLOBAL,
+                         K_GLOBAL,
+                         Reduction_Workspace_BF16TripleBitmap,
+-                        Split_K);
++                        Split_K)!=cudaSuccess) return 74;
+         cudaEventRecord(stop);
+         cudaEventSynchronize(stop);
+         checkLastCudaError(__LINE__);
+@@ -959,6 +959,28 @@
+     }
+     
+     // Free GPU memory
++    int size=M_GLOBAL*N_GLOBAL;
++    auto dump=[](const char* name, const __nv_bfloat16 *v,int count){
++        FILE *fp=fopen(name,"wb");
++        if(!fp || fwrite(v,2,count,fp)!=count || fclose(fp)) exit(71);
++    };
++    dump("A.bin",A_h,M_GLOBAL*K_GLOBAL);
++    dump("B.bin",B_h,K_GLOBAL*N_GLOBAL);
++    dump("P.bin",D_cublas_no_tc_h,size);
++    dump("T.bin",D_cublas_tc_h,size);
++    dump("F.bin",D_BF16TripleBitmap_h,size);
++    __nv_bfloat16 *decoded=nullptr;
++    if(cudaMalloc(&decoded,2*M_GLOBAL*K_GLOBAL)!=cudaSuccess) return 72;
++    cudaDeviceProp prop;
++    cudaGetDeviceProperties(&prop,0);
++    printf("SMEM_CAP %zu\n",prop.sharedMemPerBlockOptin);
++    auto status=BF16TripleBitmap_Decompress_API(0,sign_mantissa_gpu,compressed_full_gpu,
++      bitmap1_gpu,bitmap2_gpu,bitmap3_gpu,TileOffsets_median_gpu,TileOffsets_global_gpu,
++      max_high_freq_count,max_full_count,start_exp,decoded,M_GLOBAL,K_GLOBAL);
++    if(status!=cudaSuccess || cudaDeviceSynchronize()!=cudaSuccess ||
++       cudaMemcpy(A_h,decoded,2*M_GLOBAL*K_GLOBAL,cudaMemcpyDeviceToHost)!=cudaSuccess) return 73;
++    dump("decoded.bin",A_h,M_GLOBAL*K_GLOBAL);
++    cudaFree(decoded);
+     cudaFree(D_BF16TripleBitmap);
+     cudaFree(D_cublas_no_tc);
+     cudaFree(D_cublas_tc);

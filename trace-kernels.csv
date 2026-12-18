@@ -1,0 +1,7 @@
+N,kernel,gridX,gridY,dynamic_bytes,count
+16,"void gemmSN_TN_kernel<float, 128, 16, 2, 4, 8, 9, false, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>>(cublasGemmSmallNParams<cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float>)",512,2,0,2100
+16,ampere_bf16_s16816gemm_bf16_64x64_sliced1x2_ldg8_f2f_stages_64x6_tn,64,1,49152,2100
+16,"void BF16TripleBitmap_MM_Kernel_Fast<TilingConfigBF16TripleBitmap<4, 1, 1, 0>>(unsigned char const*, __nv_bfloat16 const*, unsigned long const*, unsigned long const*, unsigned long const*, int const*, int const*, int, int, unsigned char, __nv_bfloat16 const*, __nv_bfloat16*, int, int, int, int)",1,64,15808,2100
+128,"void magma_sgemmEx_kernel<float, __nv_bfloat16, __nv_bfloat16, true, false, 6, 4, 6, 3, 4>(int, int, int, Tensor, int, Tensor, int, Tensor, int, Tensor, int, int, int, float const*, float const*, float, float, int, cublasLtEpilogue_t, int, void const*, long)",64,2,0,2100
+128,ampere_bf16_s16816gemm_bf16_64x128_ldg8_f2f_stages_32x6_tn,64,1,24576,2100
+128,"void BF16TripleBitmap_MM_Kernel_Fast<TilingConfigBF16TripleBitmap<4, 1, 8, 0>>(unsigned char const*, __nv_bfloat16 const*, unsigned long const*, unsigned long const*, unsigned long const*, int const*, int const*, int, int, unsigned char, __nv_bfloat16 const*, __nv_bfloat16*, int, int, int, int)",1,64,44480,2100
